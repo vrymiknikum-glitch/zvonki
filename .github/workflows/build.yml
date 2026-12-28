@@ -1,60 +1,59 @@
 name: Build Android APK
 
 on:
-workflow_dispatch:
-push:
-branches:
-- main
+  push:
+    branches:
+      - main
+  workflow_dispatch:
 
 permissions:
-contents: write
+  contents: write
 
 jobs:
-build:
-runs-on: ubuntu-latest
+  build:
+    runs-on: ubuntu-latest
 
-steps:
-  - name: Checkout repository
-    uses: actions/checkout@v4
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
 
-  - name: Set up JDK
-    uses: actions/setup-java@v4
-    with:
-      distribution: temurin
-      java-version: '17'
+      - name: Set up JDK
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
 
-  - name: Setup Gradle
-    uses: gradle/actions/setup-gradle@v4
+      - name: Setup Gradle
+        uses: gradle/actions/setup-gradle@v4
 
-  - name: Find Android project
-    run: |
-      PROJECT_DIR=$(find . -type f -name gradlew -not -path './.git/*' -printf '%h\n' | head -n 1)
+      - name: Find Android project
+        run: |
+          PROJECT_DIR=$(find . -type f -name gradlew -not -path './.git/*' -printf '%h\n' | head -n 1)
 
-      if [ -z "$PROJECT_DIR" ]; then
-        ZIP_FILE=$(find . -maxdepth 3 -type f -iname '*.zip' | head -n 1)
+          if [ -z "$PROJECT_DIR" ]; then
+            ZIP_FILE=$(find . -maxdepth 3 -type f -iname '*.zip' | head -n 1)
+            if [ -n "$ZIP_FILE" ]; then
+              mkdir -p extracted
+              unzip -q "$ZIP_FILE" -d extracted
+              PROJECT_DIR=$(find extracted -type f -name gradlew -printf '%h\n' | head -n 1)
+            fi
+          fi
 
-        if [ -n "$ZIP_FILE" ]; then
-          mkdir -p extracted
-          unzip -q "$ZIP_FILE" -d extracted
-          PROJECT_DIR=$(find extracted -type f -name gradlew -printf '%h\n' | head -n 1)
-        fi
-      fi
+          if [ -z "$PROJECT_DIR" ]; then
+            echo "Gradle Wrapper not found"
+            exit 1
+          fi
 
-      if [ -z "$PROJECT_DIR" ]; then
-        echo "Android project with gradlew not found!"
-        exit 1
-      fi
+          echo "PROJECT_DIR=$PROJECT_DIR" >> "$GITHUB_ENV"
 
-      echo "PROJECT_DIR=$PROJECT_DIR" >> "$GITHUB_ENV"
+      - name: Build APK
+        run: |
+          cd "$PROJECT_DIR"
+          chmod +x gradlew
+          ./gradlew assembleDebug --no-daemon
 
-  - name: Build APK
-    run: |
-      cd "$PROJECT_DIR"
-      chmod +x gradlew
-      ./gradlew assembleDebug --no-daemon
-
-  - name: Upload APK
-    uses: actions/upload-artifact@v4
-    with:
-      name: Raspisanie-APK
-      path: ${{ env.PROJECT_DIR }}/app/build/outputs/apk/debug/*.apk
+      - name: Upload APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: Raspisanie-APK
+          path: ${{ env.PROJECT_DIR }}/app/build/outputs/apk/debug/*.apk
